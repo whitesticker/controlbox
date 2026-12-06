@@ -242,7 +242,7 @@ private struct SmallControlCenterModule: View {
     }
 }
 
-/// Caffeinate / Arrangement: icon, title, status; chevron on hover.
+/// Caffeinate / Arrangement / Dark Mode: icon, title, status; chevron on hover when detailed.
 private struct LargeControlCenterModule: View {
     let context: ControlCenterContext
     let module: ControlCenterModule
@@ -253,6 +253,7 @@ private struct LargeControlCenterModule: View {
         switch module {
         case .caffeinate: context.caffeinate.isActive
         case .arrangement: context.liveArrangement != nil
+        case .darkMode: context.isDarkMode
         default: false
         }
     }
@@ -266,16 +267,16 @@ private struct LargeControlCenterModule: View {
                         .font(.system(size: ControlCenterDesign.titleSize, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
-                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                        Text(subtitle(now: timeline.date))
-                            .font(.system(size: ControlCenterDesign.subtitleSize))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .lineLimit(1)
+                    if module == .caffeinate {
+                        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                            subtitleText(context.caffeinateStatus(now: timeline.date))
+                        }
+                    } else {
+                        subtitleText(subtitle())
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if hovering {
+                if hovering && module.hasDetail {
                     Button { openDetail(module) } label: { ControlCenterChevron() }
                         .buttonStyle(.plain)
                         .help("Show details")
@@ -295,13 +296,21 @@ private struct LargeControlCenterModule: View {
         }
     }
 
-    private func subtitle(now: Date) -> String {
+    private func subtitleText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: ControlCenterDesign.subtitleSize))
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+            .lineLimit(1)
+    }
+
+    private func subtitle() -> String {
         switch module {
-        case .caffeinate:
-            return context.caffeinateStatus(now: now)
         case .arrangement:
             if let live = context.liveArrangement { return live.name }
             return context.arrangement.applicablePresets.isEmpty ? "No layout for these displays" : "Not applied"
+        case .darkMode:
+            return context.isDarkMode ? "On" : "Off"
         default:
             return ""
         }
@@ -310,6 +319,7 @@ private struct LargeControlCenterModule: View {
     private func tap() {
         switch module {
         case .caffeinate: context.toggleCaffeinate()
+        case .darkMode: context.toggleDarkMode()
         default: openDetail(module)
         }
     }

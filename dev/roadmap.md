@@ -13,7 +13,7 @@ Open product work after the multi-device MVP. HID incident notes stay in [README
 - [ ] **Smoother main-wheel scrolling.** Thumb-wheel travel is already eased (every thumb mode) when Pointer & Scroll Smooth scrolling is on. The main wheel still only gets the MX high-res bit plus tap leftover rounding — intercept line ticks and feed the same interpolator. See also [trackpad-scroll-lag-with-mx.md](trackpad-scroll-lag-with-mx.md).
 - [ ] **MX4 gesture feel.** Haptic-pad swipes on MX4 are less smooth than the 3S gesture button. Measure HID++ XY vs CG fallback and match 3S feel without seizing the pointer.
 - [x] **Logi Bolt talk.** MX 3S / 4 / Mechanical connected only through the USB receiver (`0xC548`) attach over vendor-HID++ slots. Pairing / unpair is **Add Device → Logi Bolt**. Do not open the mouse collection. MX4 haptic XY cannot use nested report `0x02` on Bolt. BLE and Bolt for the same unit are one device. See [logi-bolt-receiver.md](logi-bolt-receiver.md).
-- [ ] **Devices sidebar grouping.** Group by type (Mouse, Gamepad, Remote, Keyboard, Other), then by brand when a type has more than one. Hide empty types. See [todo.md](todo.md) Logitech-related improvements.
+- [x] **Devices sidebar grouping.** Group by type (Mouse, Gamepad, Remote, Keyboard, Other), then by brand when a type has more than one. Hide empty types. See [todo.md](todo.md) Logitech-related improvements.
 - [x] **Generic gamepad mapper.** Any controller macOS recognises (`GCExtendedGamepad`) is Add Device → Bluetooth as kind `.gamepad`. `GamepadFamilySession` pools `GamepadSession` / `DualSenseSession`. Several DualSenses and several Xbox pads can each be a sidebar row. Labels follow `GamepadLayout`. Generic USB/Bluetooth **mice** are still later. See [generic-gamepad.md](generic-gamepad.md).
 - [ ] **Generic mouse mapper.** A settings pane that maps a generic USB/Bluetooth mouse the same way as a known family. Family sessions are still the add path. Not this version’s HID stack.
 - [x] **Per-app mouse profiles.** Switch Control mappings (buttons, gestures, thumb-wheel mode) when the frontmost app changes. MX device page **profile tiles**; known browsers and editors start from a preset. See [per-app-mouse-profiles.md](per-app-mouse-profiles.md).
@@ -51,11 +51,11 @@ Open product work after the multi-device MVP. HID incident notes stay in [README
 - [ ] **Temp shelf.** A Dropover-style floating shelf: drop files onto a parked pane, keep them while you switch apps, drag them out later. Off until a pane toggle is on. Not a full Finder replacement.
 - [ ] **Selection popup.** A PopClip-style bar when text is selected: copy, search, and a short list of actions. Accessibility required. Do not steal the selection or replace the system Services menu wholesale.
 - [x] **Dock window previews.** Separate Mac pane: hover a Dock icon to see that app’s windows and click one to focus it. Off until the pane toggle is on. Live thumbnails need Screen Recording; titles work without it. Not gated on an MX Master.
-- [ ] **Sound per-app icons.** Show each app’s icon on the Sound pane per-app volume rows.
+- [ ] **Sound per-app icons.** Show each app’s icon on the Sound pane per-app volume rows (already shown in Control Center’s Sound detail view; main `SoundPane` is still text-only).
 
 ## Site
 
-- [ ] **Product page.** Public site is `docs/` (`index.html`, `styles.css`, `screenshots/`). GitHub Pages **Deploy from a branch** → `main` / `/docs` → `https://whitesticker.github.io/controlbox/`. Optional custom domain later (~$10–15/year) — `getcontrolbox.com` if a short URL is wanted. Do not buy aftermarket `controlbox.com`. Do not chase `controlbox.net` (existing Miami company). Cask `homepage` and the README point at the Pages URL. No backend, no analytics. Do not paste the incident log. Problem log lives in `dev/`. Regenerate pane shots with `ControlBox --export-screenshots docs/screenshots`.
+- [x] **Product page.** Public site is `docs/` (`index.html`, `styles.css`, `screenshots/`). GitHub Pages **Deploy from a branch** → `main` / `/docs` → `https://whitesticker.github.io/controlbox/`. Optional custom domain later (~$10–15/year) — `getcontrolbox.com` if a short URL is wanted. Do not buy aftermarket `controlbox.com`. Do not chase `controlbox.net` (existing Miami company). Cask `homepage`, `README.md`, and Settings pane point at the Pages URL. No backend, no analytics. Do not paste the incident log. Problem log lives in `dev/`. Regenerate pane shots with `ControlBox --export-screenshots docs/screenshots`.
 
 ## Do not
 

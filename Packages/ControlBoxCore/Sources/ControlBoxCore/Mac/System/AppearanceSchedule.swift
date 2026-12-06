@@ -32,7 +32,11 @@ public struct AppearanceSchedule: Codable, Equatable, Sendable {
         self.darkToMinutes = NightShiftCurve.wrap(darkToMinutes)
     }
 
-    public func wantsDark(at date: Date, solar: (sunrise: Double, sunset: Double)) -> Bool {
+    public func wantsDark(
+        at date: Date,
+        solar: (sunrise: Double, sunset: Double),
+        calendar: Calendar = .current
+    ) -> Bool {
         let from: Double
         let to: Double
         switch mode {
@@ -43,7 +47,59 @@ public struct AppearanceSchedule: Codable, Equatable, Sendable {
             from = darkFromMinutes
             to = darkToMinutes
         }
-        return Self.contains(NightShiftCurve.minutes(from: date), from: from, to: to)
+        return Self.contains(NightShiftCurve.minutes(from: date, calendar: calendar), from: from, to: to)
+    }
+
+    /// The next date when this schedule transitions between Light and Dark.
+    public func nextTransition(
+        after date: Date,
+        solar: (sunrise: Double, sunset: Double)? = nil,
+        calendar: Calendar = .current
+    ) -> Date {
+        let todaySolar = solar ?? SolarTimes.today(date: date, calendar: calendar)
+        let from: Double
+        let to: Double
+        switch mode {
+        case .sunset:
+            from = NightShiftCurve.wrap(todaySolar.sunset)
+            to = NightShiftCurve.wrap(todaySolar.sunrise)
+        case .custom:
+            from = NightShiftCurve.wrap(darkFromMinutes)
+            to = NightShiftCurve.wrap(darkToMinutes)
+        }
+        if abs(from - to) < 0.5 {
+            return date.addingTimeInterval(86_400)
+        }
+
+        let current = NightShiftCurve.minutes(from: date, calendar: calendar)
+        let currentlyDark = Self.contains(current, from: from, to: to)
+        let todayTarget = currentlyDark ? to : from
+        if todayTarget > current,
+           let candidate = Self.date(forMinutes: todayTarget, on: date, calendar: calendar),
+           candidate > date {
+            return candidate
+        }
+
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: date) ?? date.addingTimeInterval(86_400)
+        let tomorrowTarget: Double
+        switch mode {
+        case .sunset:
+            let tomorrowSolar = solar ?? SolarTimes.today(date: tomorrow, calendar: calendar)
+            tomorrowTarget = currentlyDark ? tomorrowSolar.sunrise : tomorrowSolar.sunset
+        case .custom:
+            tomorrowTarget = currentlyDark ? darkToMinutes : darkFromMinutes
+        }
+        return Self.date(forMinutes: tomorrowTarget, on: tomorrow, calendar: calendar)
+            ?? date.addingTimeInterval(((NightShiftCurve.minutesPerDay - current) + NightShiftCurve.wrap(tomorrowTarget)) * 60)
+    }
+
+    private static func date(forMinutes minutes: Double, on day: Date, calendar: Calendar) -> Date? {
+        let totalSeconds = Int((NightShiftCurve.wrap(minutes) * 60).rounded()) % Int(NightShiftCurve.minutesPerDay * 60)
+        var parts = calendar.dateComponents([.year, .month, .day], from: day)
+        parts.hour = totalSeconds / 3_600
+        parts.minute = (totalSeconds % 3_600) / 60
+        parts.second = totalSeconds % 60
+        return calendar.date(from: parts)
     }
 
     public static func contains(_ minutes: Double, from: Double, to: Double) -> Bool {
@@ -57,6 +113,40 @@ public struct AppearanceSchedule: Codable, Equatable, Sendable {
             return t >= start && t < end
         }
         return t >= start || t < end
+    }
+}
+
+/// Temporary manual Light/Dark override while Night Shift's appearance schedule
+/// is active. Holds the chosen look until the schedule moves to a new period.
+public struct AppearanceOverride: Codable, Equatable, Sendable {
+    public let dark: Bool
+    public let scheduledDark: Bool
+    public let expiresAt: Date
+
+    public init(dark: Bool, scheduledDark: Bool, expiresAt: Date) {
+        self.dark = dark
+        self.scheduledDark = scheduledDark
+        self.expiresAt = expiresAt
+    }
+
+    public static func afterManualChange(
+        dark: Bool,
+        scheduledDark: Bool,
+        expiresAt: Date
+    ) -> Self? {
+        dark == scheduledDark ? nil : Self(dark: dark, scheduledDark: scheduledDark, expiresAt: expiresAt)
+    }
+
+    public static func resolve(
+        override: Self?,
+        scheduledDark: Bool,
+        now: Date
+    ) -> (wantsDark: Bool, remaining: Self?) {
+        guard let override else { return (scheduledDark, nil) }
+        if now < override.expiresAt, override.scheduledDark == scheduledDark {
+            return (override.dark, override)
+        }
+        return (scheduledDark, nil)
     }
 }
 

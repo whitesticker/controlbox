@@ -80,4 +80,52 @@ final class NightShiftCurveTests: XCTestCase {
         XCTAssertFalse(NightShiftCurve.factory.matchesShape(of: .shippingV3))
         XCTAssertTrue(NightShiftCurve.shippingV3.matchesShape(of: .shippingV3))
     }
+
+    func testAppearanceOverrideHoldsUntilScheduleTransitions() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let schedule = AppearanceSchedule(
+            enabled: true,
+            mode: .custom,
+            darkFromMinutes: 19 * 60,
+            darkToMinutes: 7 * 60
+        )
+        let night = calendar.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 22, minute: 0))!
+        let expectedSunrise = calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 7, minute: 0))!
+        let expiresAt = schedule.nextTransition(after: night, calendar: calendar)
+        XCTAssertEqual(expiresAt, expectedSunrise)
+
+        let override = AppearanceOverride.afterManualChange(dark: false, scheduledDark: true, expiresAt: expiresAt)
+        XCTAssertEqual(override, AppearanceOverride(dark: false, scheduledDark: true, expiresAt: expiresAt))
+
+        // Persisted round-trip keeps the override across relaunches.
+        let encoded = try JSONEncoder().encode(override)
+        let decoded = try JSONDecoder().decode(AppearanceOverride.self, from: encoded)
+        XCTAssertEqual(decoded, override)
+
+        // While schedule still wants Dark before sunrise, keep manual Light.
+        let laterSameNight = calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 2, minute: 0))!
+        let sameWindow = AppearanceOverride.resolve(override: decoded, scheduledDark: true, now: laterSameNight)
+        XCTAssertFalse(sameWindow.wantsDark)
+        XCTAssertEqual(sameWindow.remaining, override)
+
+        // When sunrise arrives and schedule flips to Light, override expires.
+        let nextWindow = AppearanceOverride.resolve(override: decoded, scheduledDark: false, now: expectedSunrise)
+        XCTAssertFalse(nextWindow.wantsDark)
+        XCTAssertNil(nextWindow.remaining)
+
+        // Even if relaunched the next evening (scheduledDark == true again), expired override does not stick.
+        let nextNight = calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 22, minute: 0))!
+        let stale = AppearanceOverride.resolve(override: decoded, scheduledDark: true, now: nextNight)
+        XCTAssertTrue(stale.wantsDark)
+        XCTAssertNil(stale.remaining)
+
+        // Daytime manual Dark lasts until evening darkFrom.
+        let noon = calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 12, minute: 0))!
+        let expectedSunset = calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 19, minute: 0))!
+        XCTAssertEqual(schedule.nextTransition(after: noon, calendar: calendar), expectedSunset)
+
+        // Matching the schedule clears any override.
+        XCTAssertNil(AppearanceOverride.afterManualChange(dark: true, scheduledDark: true, expiresAt: expiresAt))
+    }
 }

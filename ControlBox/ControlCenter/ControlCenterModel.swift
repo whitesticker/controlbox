@@ -5,13 +5,13 @@ import SwiftUI
 
 /// One control in the Control Center panel.
 enum ControlCenterModule: String, CaseIterable, Identifiable, Codable {
-    case caffeinate, arrangement, nightShift, sleepNow, display, sound
+    case caffeinate, arrangement, nightShift, sleepNow, darkMode, display, sound
 
     enum Size {
         case small, large, slider
     }
 
-    static let defaultOrder: [ControlCenterModule] = [.caffeinate, .sleepNow, .arrangement, .nightShift, .display, .sound]
+    static let defaultOrder: [ControlCenterModule] = [.caffeinate, .sleepNow, .nightShift, .arrangement, .darkMode, .display, .sound]
 
     var id: String { rawValue }
 
@@ -21,6 +21,7 @@ enum ControlCenterModule: String, CaseIterable, Identifiable, Codable {
         case .arrangement: "Arrangement"
         case .nightShift: "Night Shift"
         case .sleepNow: "Sleep Now"
+        case .darkMode: "Dark Mode"
         case .display: "Display"
         case .sound: "Sound"
         }
@@ -28,7 +29,7 @@ enum ControlCenterModule: String, CaseIterable, Identifiable, Codable {
 
     var size: Size {
         switch self {
-        case .caffeinate, .arrangement: .large
+        case .caffeinate, .arrangement, .darkMode: .large
         case .nightShift, .sleepNow: .small
         case .display, .sound: .slider
         }
@@ -37,7 +38,7 @@ enum ControlCenterModule: String, CaseIterable, Identifiable, Codable {
     var hasDetail: Bool {
         switch self {
         case .caffeinate, .arrangement, .display, .sound: true
-        case .nightShift, .sleepNow: false
+        case .nightShift, .sleepNow, .darkMode: false
         }
     }
 
@@ -46,7 +47,7 @@ enum ControlCenterModule: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .caffeinate, .sleepNow: .caffeinate
         case .arrangement: .displayArrangement
-        case .nightShift: .nightShift
+        case .nightShift, .darkMode: .nightShift
         case .display: .displays
         case .sound: .sound
         }
@@ -60,18 +61,24 @@ enum ControlCenterModule: String, CaseIterable, Identifiable, Codable {
         case .nightShift: "night-shift"
         case .display: "display-brightness"
         case .sound: "sound"
-        case .sleepNow: nil
+        case .sleepNow, .darkMode: nil
         }
     }
 
     var symbol: String {
         switch self {
         case .sleepNow: "moon.zzz"
+        case .darkMode: "circle.lefthalf.filled"
         default: "circle"
         }
     }
 
-    var tint: Color { pane.tint }
+    var tint: Color {
+        switch self {
+        case .darkMode: Color(red: 0.35, green: 0.34, blue: 0.84)
+        default: pane.tint
+        }
+    }
 }
 
 /// Layout and look of the panel, as picked in `Prototypes/ControlCenterLab`.
@@ -173,16 +180,24 @@ final class ControlCenterSettings {
     private enum Keys {
         static let order = "controlbox.controlCenter.order"
         static let lastDuration = "controlbox.controlCenter.lastCaffeinateDuration"
+        static let migratedDarkMode = "controlbox.controlCenter.migratedDarkMode"
     }
 
     private init() {
         let defaults = UserDefaults.standard
         if let saved = defaults.stringArray(forKey: Keys.order) {
             var seen = Set<ControlCenterModule>()
-            order = saved.compactMap(ControlCenterModule.init(rawValue:)).filter { seen.insert($0).inserted }
+            var loaded = saved.compactMap(ControlCenterModule.init(rawValue:)).filter { seen.insert($0).inserted }
+            if !defaults.bool(forKey: Keys.migratedDarkMode), !loaded.contains(.darkMode) {
+                let index = loaded.firstIndex(of: .display) ?? loaded.endIndex
+                loaded.insert(.darkMode, at: index)
+                defaults.set(loaded.map(\.rawValue), forKey: Keys.order)
+            }
+            order = loaded
         } else {
             order = ControlCenterModule.defaultOrder
         }
+        defaults.set(true, forKey: Keys.migratedDarkMode)
         if defaults.object(forKey: Keys.lastDuration) != nil,
            let duration = CaffeinateDuration(rawValue: defaults.integer(forKey: Keys.lastDuration)) {
             lastCaffeinateDuration = duration
@@ -261,5 +276,11 @@ struct ControlCenterContext {
     /// The saved arrangement the displays are in right now, if any.
     var liveArrangement: ArrangementPreset? {
         arrangement.applicablePresets.first { arrangement.matchesLive($0) }
+    }
+
+    var isDarkMode: Bool { nightShift.isDarkMode }
+
+    func toggleDarkMode() {
+        nightShift.toggleDarkMode()
     }
 }

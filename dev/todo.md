@@ -43,8 +43,8 @@ Open items for MX Master / HID++work. 3S and 4 can stay attached at once (separa
 
 ## Do not regress
 
-- [ ] Never call `IOBluetoothDevice.pairedDevices()`
-- [ ] Keep Apple Development signing (do not go back to ad-hoc)
+- [x] Never call `IOBluetoothDevice.pairedDevices()` (enforced by CI)
+- [x] Keep Apple Development signing (do not go back to ad-hoc; enforced by CI)
 - [x] Two mice at once (3S + 4) — isolated HID++ readers; still needs a 3S+4 hardware pass
 - [x] Device family sessions (DualSense, Apple TV A2540); host no longer owns those readers
 - [x] Displays pane lists one row per `NSScreen` (no leftover DDC ghost). Apple-silicon DDC matching is the vendored engine; credit is in `THIRD_PARTY_NOTICES` (see [ddc-identity-from-wrong-framebuffer.md](ddc-identity-from-wrong-framebuffer.md)).
@@ -94,4 +94,4 @@ Unsigned Debug compile on GitHub Actions plus hard-constraint greps. One job is 
 - [ ] **Release configuration** — CI is Debug-only today; add a Release build so shipping flags get compiled too.
 - [ ] **Pin Xcode** — lock the runner image / Xcode version so a silent GitHub image bump does not fail `main` overnight.
 
-Product-facing work (mic, live gesture HUD, MX Keys remapping, generic non-Logitech mapper, window management extras, Dropover-style shelf, PopClip-style selection bar, calibration art, MX4 haptic swipe feel, product page, settings export, Pointer & Scroll vs System Settings, Sound per-app icons) lives in [roadmap.md](roadmap.md). MX Mechanical settings, MX4 gesture button, Caps Lock, window management, Dock Previews, per-app mouse and DualSense profiles, SmartShift, thumb-wheel sensitivity, and Add Device onboarding are shipped. Media skip / play / mute already show an action HUD.
+Product-facing work (mic, live gesture HUD, MX Keys remapping, generic non-Logitech mapper, window management extras, Dropover-style shelf, PopClip-style selection bar, calibration art, MX4 haptic swipe feel, settings export, Pointer & Scroll vs System Settings, main Sound pane per-app icons) lives in [roadmap.md](roadmap.md). MX Mechanical settings, MX4 gesture button, Caps Lock, window management, Dock Previews, Control Center (with Dark Mode toggle), per-app mouse and DualSense profiles, SmartShift, thumb-wheel sensitivity, product page, and Add Device onboarding are shipped. Media skip / play / mute already show an action HUD.

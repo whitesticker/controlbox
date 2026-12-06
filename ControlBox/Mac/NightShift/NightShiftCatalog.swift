@@ -16,11 +16,14 @@ final class NightShiftCatalog {
     var adjustExternalBrightness = false
     var brightnessSwing = NightShiftCatalog.defaultBrightnessSwing
     var appearanceSchedule = AppearanceSchedule.factory
+    var isDarkMode = false
 
     private weak var displayCatalog: DisplayCatalog?
     private var brightnessBaselines: [String: Double] = [:]
     private var snapshot: NightShift.Snapshot?
     private var appearanceSnapshot: MacAppearance.Snapshot?
+    private var appearanceOverride: AppearanceOverride?
+    private var appearanceObservation: NSKeyValueObservation?
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var lastApplied: Double?
@@ -37,6 +40,7 @@ final class NightShiftCatalog {
         range = NightShift.cctRange()
         currentWarmth = curve.warmth(at: Date())
         observe()
+        isDarkMode = MacAppearance.isCurrentlyDark()
         if enabled, isSupported {
             beginControl(applyImmediately: true)
         }
@@ -113,6 +117,47 @@ final class NightShiftCatalog {
         applyAppearanceAfterEdit(scheduling: appearanceSchedule.enabled)
     }
 
+    func refreshAppearance() {
+        let dark = MacAppearance.isCurrentlyDark()
+        if isDarkMode != dark {
+            isDarkMode = dark
+        }
+    }
+
+    func toggleDarkMode() {
+        setDarkMode(!MacAppearance.isCurrentlyDark())
+    }
+
+    func setDarkMode(_ dark: Bool) {
+        MacAppearance.applyDark(dark)
+        if isDarkMode != dark {
+            isDarkMode = dark
+        }
+        guard enabled, isSupported else { return }
+        if appearanceSchedule.enabled {
+            let now = Date()
+            let solar = SolarTimes.today(date: now)
+            let scheduledDark = appearanceSchedule.wantsDark(at: now, solar: solar)
+            let expiresAt = appearanceSchedule.nextTransition(after: now)
+            appearanceOverride = AppearanceOverride.afterManualChange(
+                dark: dark,
+                scheduledDark: scheduledDark,
+                expiresAt: expiresAt
+            )
+            lastAppearanceDark = dark
+            persist()
+        } else {
+            if var stored = appearanceSnapshot {
+                stored.dark = dark
+                appearanceSnapshot = stored
+            } else {
+                appearanceSnapshot = MacAppearance.Snapshot(automatic: false, dark: dark)
+            }
+            lastAppearanceDark = dark
+            persist()
+        }
+    }
+
     func setBrightnessSwing(_ value: Double) {
         brightnessSwing = min(max(value, 0), 0.5)
         persist()
@@ -176,6 +221,8 @@ final class NightShiftCatalog {
     func invalidate() {
         timer?.invalidate()
         timer = nil
+        appearanceObservation?.invalidate()
+        appearanceObservation = nil
         observers.forEach(NotificationCenter.default.removeObserver)
         observers.removeAll()
         NightShift.setStatusHandler(nil)
@@ -210,6 +257,7 @@ final class NightShiftCatalog {
         lastApplied = nil
         lastBrightnessOffset = nil
         lastAppearanceDark = nil
+        appearanceOverride = nil
         NightShift.setStatusHandler(nil)
         NightShiftGamma.restore()
         if restore, let snapshot {
@@ -266,6 +314,10 @@ final class NightShiftCatalog {
     }
 
     private func applyAppearanceAfterEdit(scheduling: Bool) {
+        if appearanceOverride != nil {
+            appearanceOverride = nil
+            persist()
+        }
         guard enabled, isSupported else { return }
         if scheduling {
             lastAppearanceDark = nil
@@ -292,13 +344,28 @@ final class NightShiftCatalog {
     }
 
     private func applyScheduledAppearance(force: Bool) {
-        let solar = SolarTimes.today()
-        let wantsDark = appearanceSchedule.wantsDark(at: Date(), solar: solar)
+        let now = Date()
+        let solar = SolarTimes.today(date: now)
+        let scheduledDark = appearanceSchedule.wantsDark(at: now, solar: solar)
+        let previousOverride = appearanceOverride
+        let resolved = AppearanceOverride.resolve(
+            override: appearanceOverride,
+            scheduledDark: scheduledDark,
+            now: now
+        )
+        appearanceOverride = resolved.remaining
+        if previousOverride != appearanceOverride {
+            persist()
+        }
+        let wantsDark = resolved.wantsDark
         if !force, lastAppearanceDark == wantsDark, MacAppearance.isCurrentlyDark() == wantsDark {
             return
         }
         MacAppearance.applyDark(wantsDark)
         lastAppearanceDark = wantsDark
+        if isDarkMode != wantsDark {
+            isDarkMode = wantsDark
+        }
     }
 
     private func pinFrozenAppearance() {
@@ -313,6 +380,9 @@ final class NightShiftCatalog {
         guard let appearanceSnapshot else { return }
         MacAppearance.pin(appearanceSnapshot)
         lastAppearanceDark = appearanceSnapshot.dark
+        if isDarkMode != appearanceSnapshot.dark {
+            isDarkMode = appearanceSnapshot.dark
+        }
     }
 
     private var brightnessOffset: Double {
@@ -361,6 +431,11 @@ final class NightShiftCatalog {
     }
 
     private func observe() {
+        appearanceObservation = NSApplication.shared.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in
+                self?.refreshAppearance()
+            }
+        }
         let center = NSWorkspace.shared.notificationCenter
         observers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
@@ -404,6 +479,7 @@ final class NightShiftCatalog {
             curve: curve,
             snapshot: snapshot,
             appearanceSnapshot: appearanceSnapshot,
+            appearanceOverride: appearanceOverride,
             adjustExternalBrightness: adjustExternalBrightness,
             brightnessSwing: brightnessSwing,
             brightnessBaselines: brightnessBaselines,
@@ -420,6 +496,7 @@ final class NightShiftCatalog {
         enabled = store.enabled
         snapshot = store.snapshot
         appearanceSnapshot = store.appearanceSnapshot
+        appearanceOverride = store.appearanceOverride
         adjustExternalBrightness = store.adjustExternalBrightness ?? false
         brightnessSwing = min(max(store.brightnessSwing ?? Self.defaultBrightnessSwing, 0), 0.5)
         brightnessBaselines = store.brightnessBaselines ?? [:]
@@ -439,6 +516,7 @@ final class NightShiftCatalog {
         var curve: NightShiftCurve
         var snapshot: NightShift.Snapshot?
         var appearanceSnapshot: MacAppearance.Snapshot?
+        var appearanceOverride: AppearanceOverride?
         var adjustExternalBrightness: Bool?
         var brightnessSwing: Double?
         var brightnessBaselines: [String: Double]?

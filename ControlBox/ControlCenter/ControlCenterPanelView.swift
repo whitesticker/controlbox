@@ -79,6 +79,7 @@ private extension View {
             if modules.contains(.display) { context.displays.refresh(readHardware: false) }
             if modules.contains(.sound) { context.sound.refresh() }
             if modules.contains(.arrangement) { context.arrangement.refresh() }
+            if modules.contains(.darkMode) { context.nightShift.refreshAppearance() }
         }
         .task {
             guard modules.contains(.sound) else { return }

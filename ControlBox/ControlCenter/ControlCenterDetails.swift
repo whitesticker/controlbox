@@ -18,7 +18,7 @@ struct ControlCenterDetailView: View {
             case .display: DisplayDetail(catalog: context.displays)
             case .sound: SoundDetail(catalog: context.sound)
             case .arrangement: ArrangementDetail(context: context)
-            case .nightShift, .sleepNow: EmptyView()
+            case .nightShift, .sleepNow, .darkMode: EmptyView()
             }
             Divider().padding(.horizontal, 4)
             ControlCenterRow(action: { context.openPane(module.pane) }) {
