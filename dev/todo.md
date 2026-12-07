@@ -39,7 +39,7 @@ Open items for MX Master / HID++work. 3S and 4 can stay attached at once (separa
 - [x] **Bolt page drops non-ASCII names.** See [bolt-name-non-ascii.md](bolt-name-non-ascii.md). A mouse renamed `一只鼠标 3S` showed as `3`: `LogiBoltSupport.ascii` threw away every non-ASCII byte. Receiver names (`B5` `0x60+slot`) and pairing discovery names now decode as UTF-8 via `LogiBoltSupport.name`, dropping a cut-off trailing character. The receiver copy is one report (about 13 bytes of name), so long names are still short there.
 - [x] **Rename goes to the edited device and survives disconnects.** See [device-rename-wrong-device.md](device-rename-wrong-device.md). The Name field commits on Return or focus loss, writes by record ID, retries when that device's `0x0007` is ready, and shows the result as the row subtitle.
 - [x] **Rename respects the device's name limit.** Readers publish `friendlyNameMaxLength` from HID++ `0x0007` `getFriendlyNameLen`; the Name field clips to that many UTF-8 bytes on whole characters and shows a byte counter. `MXFriendlyNameHIDPP.set` clips on character boundaries too.
-- [ ] Bolt page could prefer the Control Box nickname / mouse `0x0007` name for a known unit instead of the receiver's short copy.
+- [x] Bolt page prefers the Control Box nickname / full Bluetooth name for a known unit instead of the receiver's short copy.
 
 ## Do not regress
 
@@ -75,7 +75,7 @@ Do not become Options+. Do not divert left/right. Do not list the Bolt dongle as
 - [ ] **Unifying / Lightspeed** — same slot walk as Bolt; Unifying pairing can be another Add Device tab later.
 - [ ] **Restore original divert** — read flags before divert; put those back on quit / failed start (not a blanket `0x22`).
 - [x] **One HID++ pipe, two addresses** — BLE = nested `0xFF43` on the mouse; Bolt = slot on `C548`. Same catalog pipe; readers do not open the dongle.
-- [ ] **Detect Options+ / LogiPluginService** — say so up front, not only after HID++ timeout.
+- [x] **Detect Options+ / LogiPluginService** — `LogitechConflictDetector` scans running apps and daemons (`libproc`) on demand and warns up front on Logitech device pages and the Bolt sheet.
 - [ ] **Software-ID lease on a shared dongle** — required when two sessions share `C548`.
 - [x] **Per-app mouse profiles** — MX device page **profile tiles**; live mapping follows the frontmost app. See [per-app-mouse-profiles.md](per-app-mouse-profiles.md).
 - [x] **SmartShift as a wheel setting** — firmware `0x2111` (fallback `0x2110`) on Mouse Settings: Free Spin / Ratchet plus sensitivity. Buttons can map **Switch wheel mode** to toggle it. See [mx-smartshift.md](mx-smartshift.md). Mode Shift stays a mappable button.
@@ -91,7 +91,7 @@ Unsigned Debug compile on GitHub Actions plus hard-constraint greps. One job is 
 - [x] **Compile check** — `xcodebuild` Debug, `CODE_SIGNING_ALLOWED=NO` (local Debug stays Apple Development).
 - [x] **Constraint greps** — `pairedDevices()`, ad-hoc `CODE_SIGN_IDENTITY`, Logitech HID seize (Apple TV seize is still allowed).
 - [x] **Unit tests** — ControlBoxCore XCTest for HID++ encoding, capabilities, and gesture-owner migration. CI runs `swift test --package-path Packages/ControlBoxCore`.
-- [ ] **Release configuration** — CI is Debug-only today; add a Release build so shipping flags get compiled too.
-- [ ] **Pin Xcode** — lock the runner image / Xcode version so a silent GitHub image bump does not fail `main` overnight.
+- [x] **Release configuration** — CI compiles both Debug and Release (unsigned) so shipping flags get checked too.
+- [x] **Pin Xcode** — locks the runner to `macos-26` and Xcode `26.6` in `.github/workflows/ci.yml`.
 
-Product-facing work (mic, live gesture HUD, MX Keys remapping, generic non-Logitech mapper, window management extras, Dropover-style shelf, PopClip-style selection bar, calibration art, MX4 haptic swipe feel, settings export, Pointer & Scroll vs System Settings, main Sound pane per-app icons) lives in [roadmap.md](roadmap.md). MX Mechanical settings, MX4 gesture button, Caps Lock, window management, Dock Previews, Control Center (with Dark Mode toggle), per-app mouse and DualSense profiles, SmartShift, thumb-wheel sensitivity, product page, and Add Device onboarding are shipped. Media skip / play / mute already show an action HUD.
+Product-facing work (mic, live gesture HUD, MX Keys remapping, generic non-Logitech mapper, window management extras, Dropover-style shelf, PopClip-style selection bar, calibration art, MX4 haptic swipe feel, Pointer & Scroll vs System Settings) lives in [roadmap.md](roadmap.md). MX Mechanical settings, MX4 gesture button, Caps Lock, window management, Dock Previews, Control Center (with Dark Mode toggle), per-app mouse and DualSense profiles, SmartShift, thumb-wheel sensitivity, product page, JSON config export/import, Sound per-app icons, and Add Device onboarding are shipped. Media skip / play / mute already show an action HUD.

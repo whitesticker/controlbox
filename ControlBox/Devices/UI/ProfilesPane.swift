@@ -24,11 +24,31 @@ struct DeviceProfilePane: View {
     @State private var pendingGestureSetDeletion: GestureSetDeletionTarget?
     @State private var showAddApp = false
     @State private var pendingMXProfileRemoval: MappingProfile?
+    @State private var logitechConflicts: [String] = []
 
     var body: some View {
         NavigationStack {
             if let record = monitor.selectedRecord, let device = sidebarDevice {
                 Form {
+                    if (record.isMXMaster || record.isMXKeyboard),
+                       let warning = LogitechConflictDetector.warningMessage(for: logitechConflicts) {
+                        Section {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.orange)
+                                Text(warning)
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 8)
+                                Button("Recheck") {
+                                    logitechConflicts = LogitechConflictDetector.runningConflicts()
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+
                     if !record.isMXKeyboard {
                         controlThisMacSection
                     }
@@ -202,6 +222,18 @@ struct DeviceProfilePane: View {
                 }
                 .formStyle(.grouped)
                 .navigationTitle(record.displayName)
+                .onAppear {
+                    if record.isMXMaster || record.isMXKeyboard {
+                        logitechConflicts = LogitechConflictDetector.runningConflicts()
+                    }
+                }
+                .onChange(of: monitor.selectedDeviceID) { _, _ in
+                    if let current = monitor.selectedRecord, current.isMXMaster || current.isMXKeyboard {
+                        logitechConflicts = LogitechConflictDetector.runningConflicts()
+                    } else {
+                        logitechConflicts = []
+                    }
+                }
                 .sheet(isPresented: $showAddApp) {
                     AddAppSheet(monitor: monitor)
                 }

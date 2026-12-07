@@ -46,19 +46,37 @@ jobs:
 
   build:
     name: Build
-    runs-on: macos-latest
+    runs-on: macos-26
+    env:
+      XCODE_APP: /Applications/Xcode_26.6.app
     steps:
       - uses: actions/checkout@v5
-      - name: Xcode version
-        run: xcodebuild -version
+      - name: Pin Xcode version
+        run: |
+          if [ -d "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          else
+            echo "::warning::Pinned $XCODE_APP not found; falling back to runner default"
+          fi
+          xcodebuild -version
       - name: Test ControlBoxCore
         run: swift test --package-path Packages/ControlBoxCore
-      - name: Build Control Box (unsigned)
+      - name: Build Control Box (Debug, unsigned)
         run: |
           xcodebuild \
             -project ControlBox.xcodeproj \
             -scheme ControlBox \
             -configuration Debug \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath .derived \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Build Control Box (Release, unsigned)
+        run: |
+          xcodebuild \
+            -project ControlBox.xcodeproj \
+            -scheme ControlBox \
+            -configuration Release \
             -destination 'generic/platform=macOS' \
             -derivedDataPath .derived \
             CODE_SIGNING_ALLOWED=NO \

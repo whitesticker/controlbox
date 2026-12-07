@@ -1186,6 +1186,12 @@ final class DualSenseMonitor {
         matchingRecord(for: device)?.remembered == true
     }
 
+    func preferredDisplayName(for device: ConnectedBluetoothDevice) -> String? {
+        guard let record = matchingRecord(for: device) else { return nil }
+        let name = record.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
     func addDevice(_ device: ConnectedBluetoothDevice) {
         suppressedDeviceKeys.remove(suppressionKey(for: device))
         persistSuppressedDevices()

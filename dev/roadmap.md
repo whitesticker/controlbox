@@ -24,7 +24,7 @@ Open product work after the multi-device MVP. HID incident notes stay in [README
 
 ## App settings
 
-- [ ] **Export / import JSON.** Settings pane: export the whole Control Box configuration as JSON, and import a file to apply it quickly.
+- [x] **Export / import JSON.** Settings pane: export the whole Control Box configuration as JSON, and import a file to apply it quickly (`ConfigBackup`, relaunches cleanly).
 - [ ] **Pointer & Scroll vs System Settings.** Reconcile Control Box pointer and wheel sliders with macOS mouse tracking and scroll so they are not two competing controls.
 
 ## Feedback and UI
@@ -51,7 +51,7 @@ Open product work after the multi-device MVP. HID incident notes stay in [README
 - [ ] **Temp shelf.** A Dropover-style floating shelf: drop files onto a parked pane, keep them while you switch apps, drag them out later. Off until a pane toggle is on. Not a full Finder replacement.
 - [ ] **Selection popup.** A PopClip-style bar when text is selected: copy, search, and a short list of actions. Accessibility required. Do not steal the selection or replace the system Services menu wholesale.
 - [x] **Dock window previews.** Separate Mac pane: hover a Dock icon to see that app’s windows and click one to focus it. Off until the pane toggle is on. Live thumbnails need Screen Recording; titles work without it. Not gated on an MX Master.
-- [ ] **Sound per-app icons.** Show each app’s icon on the Sound pane per-app volume rows (already shown in Control Center’s Sound detail view; main `SoundPane` is still text-only).
+- [x] **Sound per-app icons.** Show each app’s icon on the Sound pane per-app volume rows (with click-to-mute, matching Control Center’s Sound detail view).
 
 ## Site
 

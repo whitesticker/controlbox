@@ -1,4 +1,5 @@
 import AppKit
+import ControlBoxCore
 import SwiftUI
 
 private enum AddDevicePanel: String, CaseIterable, Identifiable {
@@ -16,6 +17,7 @@ struct AddDeviceSheet: View {
     @State private var panel: AddDevicePanel = .bluetooth
     @State private var pendingUnpair: LogiBoltPairedDevice?
     @State private var boltAlert: String?
+    @State private var logitechConflicts: [String] = []
     @State private var showSupported = false
     var onOpenDevice: (String) -> Void
 
@@ -38,6 +40,7 @@ struct AddDeviceSheet: View {
         .onAppear {
             monitor.reloadDevices()
             bolt.sheetAppeared()
+            logitechConflicts = LogitechConflictDetector.runningConflicts()
         }
         .onDisappear {
             bolt.sheetDisappeared()
@@ -150,6 +153,23 @@ struct AddDeviceSheet: View {
     private var boltList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let warning = LogitechConflictDetector.warningMessage(for: logitechConflicts) {
+                    AddDeviceCard(title: "HID++ Conflict") {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                            Text(warning)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            Button("Recheck") {
+                                logitechConflicts = LogitechConflictDetector.runningConflicts()
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
                 if bolt.receivers.isEmpty {
                     AddDeviceCard(title: "Receiver") {
                         AddDeviceEmptyText("Plug in a Logi Bolt receiver to continue.")
@@ -183,6 +203,7 @@ struct AddDeviceSheet: View {
                 }) { device in
                     BoltPairedRow(
                         device: device,
+                        displayName: boltDisplayName(for: device),
                         hasSettings: hasRememberedSettings(for: device),
                         onOpen: {
                             openBoltSettings(device)
@@ -204,8 +225,11 @@ struct AddDeviceSheet: View {
             }
             .disabled(!receiver.hasEmptySlot || receiver.isLoading || pairingBusy)
             Spacer()
-            Button("Refresh", action: bolt.refresh)
-                .disabled(receiver.isLoading || pairingBusy)
+            Button("Refresh") {
+                logitechConflicts = LogitechConflictDetector.runningConflicts()
+                bolt.refresh()
+            }
+            .disabled(receiver.isLoading || pairingBusy)
         }
     }
 
@@ -329,10 +353,27 @@ struct AddDeviceSheet: View {
         }
         return monitor.hasRememberedSettings(for: bolt.asConnectedDevice())
     }
+
+    private func boltDisplayName(for bolt: LogiBoltPairedDevice) -> String {
+        if let match = matchingBluetoothDevice(for: bolt) {
+            if let preferred = monitor.preferredDisplayName(for: match) {
+                return preferred
+            }
+            let bluetoothName = match.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !bluetoothName.isEmpty {
+                return bluetoothName
+            }
+        }
+        if let preferred = monitor.preferredDisplayName(for: bolt.asConnectedDevice()) {
+            return preferred
+        }
+        return bolt.displayName
+    }
 }
 
 private struct BoltPairedRow: View {
     let device: LogiBoltPairedDevice
+    let displayName: String
     var hasSettings = false
     var onOpen: () -> Void
     var onRemove: () -> Void
@@ -345,7 +386,7 @@ private struct BoltPairedRow: View {
                 .scaledToFit()
                 .frame(width: 18, height: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(device.displayName)
+                Text(displayName)
                 Text(device.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)

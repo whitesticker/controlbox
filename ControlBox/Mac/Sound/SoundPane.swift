@@ -55,7 +55,12 @@ struct SoundPane: View {
                                 SettingsSlider(
                                     app.name,
                                     description: appStatus(app),
-                                    value: appVolumeBinding(app)
+                                    icon: ControlCenterAppIcon.image(id: app.id, name: app.name),
+                                    iconFallbackSymbol: "app.dashed",
+                                    isMuted: app.isMuted,
+                                    onIconTap: { catalog.setAppMuted(!app.isMuted, id: app.id) },
+                                    value: appVolumeBinding(app),
+                                    enabled: app.canAdjust
                                 )
                             }
                         }

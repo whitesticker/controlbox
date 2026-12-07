@@ -5,6 +5,10 @@ struct SettingsSlider: View {
     private let title: String
     private let detail: String?
     private let caption: String?
+    private let icon: NSImage?
+    private let iconFallbackSymbol: String?
+    private let isMuted: Bool
+    private let onIconTap: (() -> Void)?
     @Binding private var value: Double
     private var range: ClosedRange<Double>
     private var step: Double?
@@ -16,6 +20,10 @@ struct SettingsSlider: View {
         _ title: String,
         description: String? = nil,
         caption: String? = nil,
+        icon: NSImage? = nil,
+        iconFallbackSymbol: String? = nil,
+        isMuted: Bool = false,
+        onIconTap: (() -> Void)? = nil,
         value: Binding<Double>,
         in range: ClosedRange<Double> = 0...1,
         step: Double? = nil,
@@ -26,6 +34,10 @@ struct SettingsSlider: View {
         self.title = title
         self.detail = description
         self.caption = caption
+        self.icon = icon
+        self.iconFallbackSymbol = iconFallbackSymbol
+        self.isMuted = isMuted
+        self.onIconTap = onIconTap
         self._value = value
         self.range = range
         self.step = step
@@ -40,6 +52,8 @@ struct SettingsSlider: View {
                 label
                 LinearTickSlider(value: $value, in: range, step: step)
                     .frame(maxWidth: .infinity)
+                    .disabled(!enabled || isMuted)
+                    .opacity(isMuted ? 0.45 : 1)
                 Text(displayedValue)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -54,7 +68,6 @@ struct SettingsSlider: View {
         }
         .padding(.vertical, 4)
         .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
-        .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityName)
@@ -75,16 +88,52 @@ struct SettingsSlider: View {
     }
 
     private var label: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title)
-            if let detail {
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        HStack(spacing: 8) {
+            if icon != nil || iconFallbackSymbol != nil {
+                iconView
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .lineLimit(1)
+                if let detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .multilineTextAlignment(.leading)
+        }
+        .frame(width: labelWidth, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var iconView: some View {
+        let glyph = Group {
+            if let icon {
+                Image(nsImage: icon).resizable()
+            } else if let iconFallbackSymbol {
+                Image(systemName: iconFallbackSymbol).resizable()
             }
         }
-        .multilineTextAlignment(.leading)
-        .frame(width: labelWidth, alignment: .leading)
+        .aspectRatio(contentMode: .fit)
+        .frame(width: 24, height: 24)
+        .opacity(isMuted ? 0.4 : 1)
+        .overlay(alignment: .bottomTrailing) {
+            if isMuted {
+                Image(systemName: "speaker.slash.circle.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white, .red)
+            }
+        }
+
+        if let onIconTap {
+            Button(action: onIconTap) { glyph }
+                .buttonStyle(.plain)
+                .disabled(!enabled)
+                .help(isMuted ? "Unmute \(title)" : "Mute \(title)")
+        } else {
+            glyph
+        }
     }
 
     private var accessibilityName: String {
