@@ -48,6 +48,7 @@ HID primer and “should we drop HID++?” live in chat and `AGENTS.md`. This fo
 | [dockswipe-progress-snapback.md](dockswipe-progress-snapback.md) | Spaces / Mission Control jump backward mid-swipe |
 | [dockswipe-button-overshoot.md](dockswipe-button-overshoot.md) | L1/R1 desktop switch peeks into the next Space and bounces |
 | [dockswipe-commit-nearest.md](dockswipe-commit-nearest.md) | Gesture Space swipe only lands one desktop, or pops back to the start |
+| [dockswipe-macos-27.md](dockswipe-macos-27.md) | Live Space and Mission Control swipes stop working after updating to macOS 27 |
 | [app-switcher-no-bar.md](app-switcher-no-bar.md) | Next/Previous application swaps apps with no Command-Tab bar |
 | [app-switcher-window-preview.md](app-switcher-window-preview.md) | Application switcher has no window cards |
 | [app-switcher-preview-arrow-keys.md](app-switcher-preview-arrow-keys.md) | App switcher preview ignores Left/Right and then lags Tab by one |

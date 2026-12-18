@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import Darwin
 import Foundation
 
 /// Posts the same dock-swipe events a Magic Trackpad uses so Spaces,
@@ -10,7 +11,7 @@ enum DockSwipe {
         case vertical = 2
     }
 
-    private enum Phase: Int {
+    enum Phase: Int {
         case began = 1
         case changed = 2
         case ended = 4
@@ -230,13 +231,36 @@ enum DockSwipe {
         CGEventField(rawValue: raw)!
     }
 
-    private static func postPair(
+    static var usesIOHIDPayload: Bool {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
+    }
+
+    static func makePair(
         offset: Double,
         axis: Axis,
         phase: Phase,
         exitSpeed: Double,
-        location: CGPoint? = nil
-    ) {
+        location: CGPoint? = nil,
+        useIOHIDPayload: Bool = usesIOHIDPayload
+    ) -> (event: CGEvent?, companion: CGEvent?) {
+        if useIOHIDPayload,
+           let event = CGEvent(source: nil),
+           let dockControlType = CGEventType(rawValue: 30) {
+            event.type = dockControlType
+            if PrivateHID.attachDockSwipe(
+                to: event,
+                offset: offset,
+                axis: axis,
+                phase: phase,
+                exitSpeed: exitSpeed
+            ) {
+                if let location {
+                    event.location = location
+                }
+                return (event, nil)
+            }
+        }
+
         let companion = CGEvent(source: nil)
         companion?.setDoubleValueField(field(55), value: 29)
         companion?.setDoubleValueField(field(41), value: 33231)
@@ -274,11 +298,167 @@ enum DockSwipe {
             event?.location = location
             companion?.location = location
         }
-        if let event {
+        return (event, companion)
+    }
+
+    private static func postPair(
+        offset: Double,
+        axis: Axis,
+        phase: Phase,
+        exitSpeed: Double,
+        location: CGPoint? = nil
+    ) {
+        let pair = makePair(
+            offset: offset,
+            axis: axis,
+            phase: phase,
+            exitSpeed: exitSpeed,
+            location: location
+        )
+        if let event = pair.event {
             event.post(tap: .cgSessionEventTap)
         }
-        if let companion {
+        if let companion = pair.companion {
             companion.post(tap: .cgSessionEventTap)
+        }
+    }
+
+    /// macOS 27 ignores legacy DockSwipe CGEvent fields and expects a type-30
+    /// `CGEvent` carrying an explicit `kIOHIDEventTypeDockSwipe` `IOHIDEvent`
+    /// with `kIOHIDGestureFlavorDockPrimary` (`3`), attached via SkyLight's
+    /// `SLEventSetIOHIDEvent`, without the legacy type-29 companion event.
+    enum PrivateHID {
+        static let dockSwipeType: UInt32 = 23
+        static let dockSwipeBase: UInt32 = dockSwipeType << 16
+        static let fieldMask: UInt32 = dockSwipeBase + 0
+        static let fieldMotion: UInt32 = dockSwipeBase + 1
+        static let fieldProgress: UInt32 = dockSwipeBase + 2
+        static let fieldFlavor: UInt32 = dockSwipeBase + 5
+        /// `kIOHIDGestureFlavorDockPrimary` from `IOHIDEventTypes.h`.
+        static let dockPrimaryFlavor: Int64 = 3
+
+        private typealias SetIOHIDEventFn = @convention(c) (CGEvent, UnsafeMutableRawPointer) -> Void
+        private typealias CopyIOHIDEventFn = @convention(c) (CGEvent) -> UnsafeMutableRawPointer?
+        private typealias CreateEventFn = @convention(c) (CFAllocator?, UInt32, UInt64, UInt32) -> UnsafeMutableRawPointer?
+        private typealias CreateVelocityEventFn = @convention(c) (CFAllocator?, UInt64, Double, Double, Double, UInt32) -> UnsafeMutableRawPointer?
+        private typealias SetPhaseFn = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void
+        private typealias GetPhaseFn = @convention(c) (UnsafeMutableRawPointer) -> UInt32
+        private typealias GetTypeFn = @convention(c) (UnsafeMutableRawPointer) -> UInt32
+        private typealias SetIntFn = @convention(c) (UnsafeMutableRawPointer, UInt32, Int64) -> Void
+        private typealias GetIntFn = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Int64
+        private typealias SetDoubleFn = @convention(c) (UnsafeMutableRawPointer, UInt32, Double) -> Void
+        private typealias GetDoubleFn = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Double
+        private typealias AppendEventFn = @convention(c) (UnsafeMutableRawPointer, UnsafeMutableRawPointer, UInt32) -> Void
+        private typealias ReleaseFn = @convention(c) (UnsafeMutableRawPointer) -> Void
+
+        private struct Symbols {
+            let setIOHIDEvent: SetIOHIDEventFn
+            let copyIOHIDEvent: CopyIOHIDEventFn?
+            let createEvent: CreateEventFn
+            let createVelocityEvent: CreateVelocityEventFn?
+            let setPhase: SetPhaseFn
+            let getPhase: GetPhaseFn?
+            let getType: GetTypeFn?
+            let setInt: SetIntFn
+            let getInt: GetIntFn?
+            let setDouble: SetDoubleFn
+            let getDouble: GetDoubleFn?
+            let appendEvent: AppendEventFn?
+            let release: ReleaseFn
+        }
+
+        private static let symbols: Symbols? = {
+            let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOLOAD | RTLD_NOW)
+                ?? dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW)
+            let ioKit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOLOAD | RTLD_NOW)
+                ?? dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW)
+            let coreFoundation = dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", RTLD_NOLOAD | RTLD_NOW)
+                ?? dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", RTLD_NOW)
+
+            guard let skyLight, let ioKit, let coreFoundation,
+                  let setIOHIDEventPtr = dlsym(skyLight, "SLEventSetIOHIDEvent"),
+                  let createEventPtr = dlsym(ioKit, "IOHIDEventCreate"),
+                  let setPhasePtr = dlsym(ioKit, "IOHIDEventSetPhase"),
+                  let setIntPtr = dlsym(ioKit, "IOHIDEventSetIntegerValue"),
+                  let setDoublePtr = dlsym(ioKit, "IOHIDEventSetDoubleValue"),
+                  let releasePtr = dlsym(coreFoundation, "CFRelease")
+            else {
+                return nil
+            }
+
+            return Symbols(
+                setIOHIDEvent: unsafeBitCast(setIOHIDEventPtr, to: SetIOHIDEventFn.self),
+                copyIOHIDEvent: dlsym(skyLight, "SLEventCopyIOHIDEvent").map { unsafeBitCast($0, to: CopyIOHIDEventFn.self) },
+                createEvent: unsafeBitCast(createEventPtr, to: CreateEventFn.self),
+                createVelocityEvent: dlsym(ioKit, "IOHIDEventCreateVelocityEvent").map { unsafeBitCast($0, to: CreateVelocityEventFn.self) },
+                setPhase: unsafeBitCast(setPhasePtr, to: SetPhaseFn.self),
+                getPhase: dlsym(ioKit, "IOHIDEventGetPhase").map { unsafeBitCast($0, to: GetPhaseFn.self) },
+                getType: dlsym(ioKit, "IOHIDEventGetType").map { unsafeBitCast($0, to: GetTypeFn.self) },
+                setInt: unsafeBitCast(setIntPtr, to: SetIntFn.self),
+                getInt: dlsym(ioKit, "IOHIDEventGetIntegerValue").map { unsafeBitCast($0, to: GetIntFn.self) },
+                setDouble: unsafeBitCast(setDoublePtr, to: SetDoubleFn.self),
+                getDouble: dlsym(ioKit, "IOHIDEventGetDoubleValue").map { unsafeBitCast($0, to: GetDoubleFn.self) },
+                appendEvent: dlsym(ioKit, "IOHIDEventAppendEvent").map { unsafeBitCast($0, to: AppendEventFn.self) },
+                release: unsafeBitCast(releasePtr, to: ReleaseFn.self)
+            )
+        }()
+
+        @discardableResult
+        static func attachDockSwipe(
+            to event: CGEvent,
+            offset: Double,
+            axis: Axis,
+            phase: Phase,
+            exitSpeed: Double
+        ) -> Bool {
+            guard let symbols else { return false }
+            guard let hid = symbols.createEvent(nil, dockSwipeType, 0, 0) else { return false }
+            defer { symbols.release(hid) }
+
+            symbols.setPhase(hid, UInt32(phase.rawValue))
+            symbols.setInt(hid, fieldMotion, Int64(axis.rawValue))
+            symbols.setInt(hid, fieldFlavor, dockPrimaryFlavor)
+            symbols.setDouble(hid, fieldProgress, offset)
+
+            if phase == .ended || phase == .cancelled,
+               let createVelocity = symbols.createVelocityEvent,
+               let append = symbols.appendEvent,
+               let velocity = createVelocity(nil, 0, exitSpeed, exitSpeed, 0, 0) {
+                append(hid, velocity, 0)
+                symbols.release(velocity)
+            }
+
+            symbols.setIOHIDEvent(event, hid)
+            return true
+        }
+
+        struct AttachedSummary: Equatable {
+            let type: UInt32
+            let phase: UInt32
+            let motion: Int64
+            let progress: Double
+            let flavor: Int64
+        }
+
+        static func inspectAttached(on event: CGEvent) -> AttachedSummary? {
+            guard let symbols,
+                  let copy = symbols.copyIOHIDEvent,
+                  let getType = symbols.getType,
+                  let getPhase = symbols.getPhase,
+                  let getInt = symbols.getInt,
+                  let getDouble = symbols.getDouble,
+                  let hid = copy(event)
+            else {
+                return nil
+            }
+            defer { symbols.release(hid) }
+            return AttachedSummary(
+                type: getType(hid),
+                phase: getPhase(hid),
+                motion: getInt(hid, fieldMotion),
+                progress: getDouble(hid, fieldProgress),
+                flavor: getInt(hid, fieldFlavor)
+            )
         }
     }
 }
