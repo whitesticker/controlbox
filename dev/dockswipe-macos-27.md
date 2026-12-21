@@ -1,6 +1,6 @@
 # Live Space and Mission Control swipes stop working on macOS 27
 
-Shipped in 0.1.60.
+Shipped in 0.1.60; horizontal natural-scroll inversion fix shipped in 0.1.61.
 
 ## Symptom
 
@@ -16,7 +16,7 @@ Starting in macOS 27, WindowServer / Dock ignores those legacy `CGEvent` fields 
 - Phase: `IOHIDEventSetPhase` (`1` began, `2` changed, `4` ended, `8` cancelled)
 - Motion (`kIOHIDEventFieldDockSwipeMotion`, `(23 << 16) + 1`): `1` horizontal, `2` vertical
 - Flavor (`kIOHIDEventFieldDockSwipeFlavor`, `(23 << 16) + 5`): `3` (`kIOHIDGestureFlavorDockPrimary`) — leaving flavor at `0` causes Dock to drop the event
-- Progress (`kIOHIDEventFieldDockSwipeProgress`, `(23 << 16) + 2`): absolute offset
+- Progress (`kIOHIDEventFieldDockSwipeProgress`, `(23 << 16) + 2`): absolute offset. **Horizontal natural-scroll flip**: macOS 27’s Dock applies `com.apple.swipescrolldirection` (Natural Scrolling, default `true`) itself to horizontal `kIOHIDEventTypeDockSwipe` events, whereas pre-27 with `field(136) = 0` expected Space-index coordinates (`+1` = Space to the right). Pre-flip horizontal `progress` and `exitSpeed` when `com.apple.swipescrolldirection` is `true` so `WindowSpaces` (Switch to Space), `HoldGesture`, `ControlEngine`, `SystemNavigation`, and `MXWheelMode` keep pre-27 direction semantics. Vertical Mission Control does not flip.
 - On `.ended` / `.cancelled`: append a child `Velocity` event (`IOHIDEventCreateVelocityEvent`) with `(exitSpeed, exitSpeed, 0)`
 - Do not post the legacy `type = 29` companion event on macOS 27+
 
@@ -29,4 +29,4 @@ Starting in macOS 27, WindowServer / Dock ignores those legacy `CGEvent` fields 
 
 ## Do not
 
-Leave `kIOHIDEventFieldDockSwipeFlavor` at `0` on macOS 27 (Dock ignores it; it must be `kIOHIDGestureFlavorDockPrimary` = `3`), or assume `SLEventSetIOHIDEvent` retains the caller’s `IOHIDEvent` pointer without copying.
+Leave `kIOHIDEventFieldDockSwipeFlavor` at `0` on macOS 27 (Dock ignores it; it must be `kIOHIDGestureFlavorDockPrimary` = `3`), forget to pre-flip horizontal `progress`/`exitSpeed` when system Natural Scrolling is enabled (breaks Switch to Space by swiping the wrong direction), or assume `SLEventSetIOHIDEvent` retains the caller’s `IOHIDEvent` pointer without copying.

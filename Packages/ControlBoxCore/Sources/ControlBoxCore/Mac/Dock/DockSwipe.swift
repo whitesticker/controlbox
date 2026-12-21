@@ -235,24 +235,41 @@ enum DockSwipe {
         ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
     }
 
+    static var systemNaturalScrollDirection: Bool {
+        guard let value = CFPreferencesCopyAppValue(
+            "com.apple.swipescrolldirection" as CFString,
+            kCFPreferencesAnyApplication
+        ) else {
+            return true
+        }
+        return (value as? Bool) ?? true
+    }
+
     static func makePair(
         offset: Double,
         axis: Axis,
         phase: Phase,
         exitSpeed: Double,
         location: CGPoint? = nil,
-        useIOHIDPayload: Bool = usesIOHIDPayload
+        useIOHIDPayload: Bool = usesIOHIDPayload,
+        naturalScrollDirection: Bool = systemNaturalScrollDirection
     ) -> (event: CGEvent?, companion: CGEvent?) {
         if useIOHIDPayload,
            let event = CGEvent(source: nil),
            let dockControlType = CGEventType(rawValue: 30) {
             event.type = dockControlType
+            // macOS 27 applies the system Natural Scrolling flip itself to
+            // horizontal kIOHIDEventTypeDockSwipe events. DockSwipe callers
+            // pass Space-index coordinates (+1 = Space to the right, matching
+            // pre-27 field 136 = 0), so pre-flip horizontal progress/velocity
+            // when system Natural Scrolling is enabled.
+            let sign = (axis == .horizontal && naturalScrollDirection) ? -1.0 : 1.0
             if PrivateHID.attachDockSwipe(
                 to: event,
-                offset: offset,
+                offset: offset * sign,
                 axis: axis,
                 phase: phase,
-                exitSpeed: exitSpeed
+                exitSpeed: exitSpeed * sign
             ) {
                 if let location {
                     event.location = location

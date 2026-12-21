@@ -3,13 +3,43 @@ import XCTest
 @testable import ControlBoxCore
 
 final class DockSwipeTests: XCTestCase {
-    func testMacOS27MakePairAttachesDockPrimaryIOHIDEventWithoutCompanion() {
+    func testMacOS27HorizontalPreFlipsWhenSystemNaturalScrollIsOn() {
         let pair = DockSwipe.makePair(
             offset: 0.75,
             axis: .horizontal,
             phase: .changed,
             exitSpeed: 0,
-            useIOHIDPayload: true
+            useIOHIDPayload: true,
+            naturalScrollDirection: true
+        )
+        XCTAssertNil(pair.companion)
+        guard let event = pair.event else {
+            XCTFail("Expected dock-swipe CGEvent")
+            return
+        }
+
+        XCTAssertEqual(event.type.rawValue, 30)
+        let attached = DockSwipe.PrivateHID.inspectAttached(on: event)
+        XCTAssertEqual(
+            attached,
+            DockSwipe.PrivateHID.AttachedSummary(
+                type: 23,
+                phase: 2,
+                motion: 1,
+                progress: -0.75,
+                flavor: 3
+            )
+        )
+    }
+
+    func testMacOS27HorizontalKeepsSignWhenSystemNaturalScrollIsOff() {
+        let pair = DockSwipe.makePair(
+            offset: 0.75,
+            axis: .horizontal,
+            phase: .changed,
+            exitSpeed: 0,
+            useIOHIDPayload: true,
+            naturalScrollDirection: false
         )
         XCTAssertNil(pair.companion)
         guard let event = pair.event else {
@@ -31,13 +61,14 @@ final class DockSwipeTests: XCTestCase {
         )
     }
 
-    func testMacOS27MakePairAttachesVerticalEndedPayload() {
+    func testMacOS27VerticalDoesNotFlipWithSystemNaturalScroll() {
         let pair = DockSwipe.makePair(
             offset: 1.0,
             axis: .vertical,
             phase: .ended,
             exitSpeed: 6.0,
-            useIOHIDPayload: true
+            useIOHIDPayload: true,
+            naturalScrollDirection: true
         )
         XCTAssertNil(pair.companion)
         guard let event = pair.event else {
