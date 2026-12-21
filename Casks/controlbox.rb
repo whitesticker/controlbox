@@ -1,6 +1,6 @@
 cask "controlbox" do
-  version "0.1.60"
-  sha256 "17f6861cd735517a9c8d8435fbb59e7aa2f09c128330dda9d9704496752627be"
+  version "0.1.61"
+  sha256 "62c94562df15c6cd3ddfce8eef7a1b8cc68b4bc84647119f2e279bfd21163f95"
 
   url "https://github.com/whitesticker/controlbox/releases/download/v#{version}/ControlBox-#{version}.zip"
   name "Control Box"
